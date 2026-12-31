@@ -40,6 +40,7 @@ import {
   getColorOperators,
   getFontMetrics,
   getFontResourceName,
+  parseDAString,
   parseDefaultAppearance,
   type ParsedDA,
   resolveAppearanceFont,
@@ -73,8 +74,19 @@ export function generateTextAppearance(
     [width, height] = [height, width];
   }
 
-  // Resolve font
-  const font = resolveAppearanceFont(ctx.acroForm, field, value, existingStyle?.fontName);
+  // A separate widget can override the field's DA, even when its old appearance is stale.
+  const widgetDA =
+    field.getDict() === widget.dict
+      ? undefined
+      : widget.dict.getString("DA", ctx.registry.resolve.bind(ctx.registry))?.asString();
+  const override = widgetDA ? parseDAString(widgetDA) : undefined;
+  const font = resolveAppearanceFont(
+    ctx.acroForm,
+    field,
+    value,
+    existingStyle?.fontName,
+    override?.fontName,
+  );
   const { name: fontName, counter } = getFontResourceName(ctx, font);
   ctx.fontNameCounter = counter;
 
@@ -82,6 +94,7 @@ export function generateTextAppearance(
   const daInfo = parseDefaultAppearance(ctx, field);
   let fontSize =
     field.getFontSize() ??
+    override?.fontSize ??
     existingStyle?.fontSize ??
     daInfo.fontSize ??
     ctx.acroForm.getDefaultFontSize();

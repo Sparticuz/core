@@ -1,4 +1,7 @@
 import type { TerminalField } from "#src/document/forms/fields";
+import { PdfDict } from "#src/objects/pdf-dict";
+import { PdfName } from "#src/objects/pdf-name";
+import { PdfString } from "#src/objects/pdf-string";
 import { loadFixture } from "#src/test-utils";
 import { describe, expect, it } from "vitest";
 
@@ -661,6 +664,44 @@ describe("drawField", () => {
 
     const widgets = field.getWidgets();
     expect(widgets).toHaveLength(2);
+  });
+
+  it.each([false, true])("preserves widget font and size (default: %s)", async useDefault => {
+    const pdf = PDF.create();
+    const form = pdf.getOrCreateForm();
+    const font = (name: string) =>
+      pdf.register(
+        PdfDict.of({
+          Type: PdfName.of("Font"),
+          Subtype: PdfName.of("Type1"),
+          BaseFont: PdfName.of(name),
+        }),
+      );
+    const fonts = PdfDict.of({ Bold: font("Helvetica-Bold"), Regular: font("Helvetica") });
+    pdf
+      .getCatalog()
+      .getDict("AcroForm", pdf.getObject.bind(pdf))!
+      .set("DR", PdfDict.of({ Font: fonts }));
+    const field = form.createTextField("name");
+    field.getDict().set("DA", PdfString.fromString("/Bold 11 Tf 0 g"));
+    for (const page of [pdf.addPage(), pdf.addPage()]) {
+      page.drawField(field, { x: 50, y: 500, width: 200, height: 24 });
+    }
+    field.getWidgets()[1].dict.set("DA", PdfString.fromString("/Regular 10 Tf 0 g"));
+
+    if (useDefault) {
+      const acroForm = form.acroForm();
+      acroForm.setDefaultFont(acroForm.getExistingFont("/Bold")!);
+    }
+
+    form.fill({ name: "Example" });
+    form.flatten();
+    const output = await PDF.load(await pdf.save());
+    const pages = await Promise.all(output.getPages().map(page => page.extractText()));
+    expect(pages.map(page => page.lines[0].spans[0])).toMatchObject([
+      { text: "Example", fontName: "Helvetica-Bold", fontSize: 11 },
+      { text: "Example", fontName: "Helvetica", fontSize: 10 },
+    ]);
   });
 
   it("requires option for radio groups", async () => {

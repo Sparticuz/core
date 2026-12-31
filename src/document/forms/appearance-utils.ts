@@ -353,13 +353,19 @@ export function resolveAppearanceFont(
   field: AppearanceFontSource,
   text: string,
   existingFontName?: string,
+  widgetFontName?: string,
 ): FormFont {
   const candidates: FormFont[] = [];
   const fieldFont = field.getFont();
+  const widgetFont = widgetFontName ? acroForm.getExistingFont(widgetFontName) : null;
   const defaultFont = acroForm.getDefaultFont();
 
   if (fieldFont) {
     candidates.push(fieldFont);
+  }
+
+  if (widgetFont) {
+    candidates.push(widgetFont);
   }
 
   if (defaultFont) {
